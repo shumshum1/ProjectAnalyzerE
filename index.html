@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" dir="ltr">
 <head>
 <meta charset="UTF-8">
 <title>Project Analyzer: java/ kt/ dart/ ts/ tsx/ js/ jsx/ py/ cs</title>
@@ -14,11 +14,12 @@
     <div class="mtog" id="mtog" style="display:none">
       <div class="mtab on" onclick="setMode('diagram')">🗺️ Diagram</div>
       <div class="mtab" onclick="setMode('flow')">⚡ Flow</div>
+      <div class="mtab" onclick="setMode('arch')">🏗️ Architecture</div>
     </div>
     <button class="btn bg" id="cpBtn" disabled onclick="copyCode()">📋 Copy Code</button>
     <button class="btn br" id="pdfBtn" disabled onclick="exportPDF()">📄 Export PDF</button>
-    <button class="btn" style="background:#6b46c1;color:white" id="dlDiagBtn" disabled onclick="handleExport('diagram')">⬇ Diagram HTML</button>
-    <button class="btn" style="background:#b7791f;color:white" id="dlFlowBtn" disabled onclick="handleExport('flow')">⬇ Flow HTML</button>
+    <button class="btn" style="background:#6b46c1;color:white" id="dlDiagBtn" disabled onclick="downloadHTML('diagram')">⬇ Diagram HTML</button>
+    <button class="btn" style="background:#b7791f;color:white" id="dlFlowBtn" disabled onclick="downloadHTML('flow')">⬇ Flow HTML</button>
   </div>
 </div>
 
@@ -28,9 +29,26 @@
       <div class="upz" id="dz" onclick="document.getElementById('fi').click()">
         <div class="ico">📂</div>
         <strong>Upload Project Files</strong>
-        <p>.java / .kt / .dart / etc.<br>Drag & drop or click</p>
+        <p>.java / .kt / .dart / etc.<br>Drag here or click to select</p>
       </div>
       <input type="file" id="fi" multiple accept=".java,.kt,.dart,.ts,.tsx,.js,.jsx,.py,.cs" webkitdirectory>
+
+      <div class="box" id="archBox" style="display:none; border-color: #6b46c1; border-width: 2px;">
+        <div class="boxh" style="color: #6b46c1;">⚙️ Layer Settings (Floors)</div>
+        <select id="archType" onchange="recalcArch()" style="width:100%; padding:5px; font-size:0.75rem; border-radius:4px; border:1px solid #e2e8f0; margin-bottom: 8px;">
+          <option value="mvvm">MVVM Model (Android/Web)</option>
+          <option value="mvc">Classic MVC Model</option>
+          <option value="clean">Clean Architecture</option>
+        </select>
+        <div style="font-size:0.7rem; color:#718096; margin-bottom: 3px;">Focused Dive:</div>
+        <select id="layerFocus" onchange="redrawArch()" style="width:100%; padding:5px; font-size:0.75rem; border-radius:4px; border:1px solid #e2e8f0;">
+          <option value="all">Show Full Building</option>
+          <option value="3">Floor 3: UI (Interface)</option>
+          <option value="2">Floor 2: Logic</option>
+          <option value="1">Floor 1: Data</option>
+          <option value="0">Floor 0: Models (Fields)</option>
+        </select>
+      </div>
 
       <div class="box" id="stBox" style="display:none">
         <div class="boxh">📊 Statistics</div>
@@ -39,13 +57,12 @@
         <div class="sr"><span>Interfaces</span><span class="sv" id="sI">0</span></div>
         <div class="sr"><span>Relations</span><span class="sv" id="sR">0</span></div>
       </div>
-
       <div class="box" id="lgBox" style="display:none">
         <div class="boxh">🔑 Legend</div>
         <div class="lgr"><div class="lgl" style="background:#e53e3e"></div>extends</div>
         <div class="lgr"><div class="lgl" style="background:#3182ce;border-top:3px dashed #3182ce;height:0"></div>implements / with</div>
-        <div class="lgr"><div class="lgl" style="background:#38a169"></div>has (field)</div>
-        <div class="lgr"><div class="lgl" style="background:#805ad5;border-top:3px dashed #805ad5;height:0"></div>uses</div>
+        <div class="lgr"><div class="lgl" style="background:#38a169"></div>has (Field)</div>
+        <div class="lgr"><div class="lgl" style="background:#805ad5;border-top:3px dashed #805ad5;height:0"></div>uses (Usage)</div>
       </div>
 
       <div class="cli" id="clBox" style="display:none">
@@ -63,7 +80,7 @@
     <div class="es" id="es">
       <div class="ico">🏗️</div>
       <h2>Waiting for project...</h2>
-      <p>Drag a folder of supported code files here to get an interactive class diagram</p>
+      <p>Drag a Java, Kotlin, or Dart project folder here for an interactive class diagram</p>
     </div>
     <div class="zc">
       <button class="zb" onclick="zb(1.2)">+</button>
@@ -72,7 +89,22 @@
     </div>
   </div>
 </div>
-
+<div class="box" id="archBox" style="display:none; margin-top:10px; border-color: #6b46c1;">
+  <div class="boxh" style="color: #6b46c1;">⚙️ Layer Settings</div>
+  <select id="archType" onchange="recalcArch()" style="width:100%; padding:5px; font-size:0.75rem; border-radius:4px; border:1px solid #e2e8f0;">
+    <option value="mvvm">MVVM Model (Android/Web)</option>
+    <option value="mvc">Classic MVC Model</option>
+    <option value="clean">Clean Architecture</option>
+  </select>
+  <div style="margin-top:8px; font-size:0.7rem; color:#718096;">Focused Dive:</div>
+  <select id="layerFocus" onchange="draw()" style="width:100%; padding:5px; font-size:0.75rem; border-radius:4px; border:1px solid #e2e8f0;">
+    <option value="all">Show Full Building</option>
+    <option value="3">Floor 3: UI (Interface)</option>
+    <option value="2">Floor 2: Logic</option>
+    <option value="1">Floor 1: Data</option>
+    <option value="0">Floor 0: Models (Fields)</option>
+  </select>
+</div>
 <div class="fp" id="fp">
   <button class="fpcl" onclick="closeFP()">✕</button>
   <div class="fpt" id="fpT"></div>
@@ -88,7 +120,7 @@
     <div class="modal-header">
       <div>
         <h2 id="mmTitle">Internal Flow</h2>
-        <p id="mmSub" style="font-size:0.75rem;opacity:0.7;">Who calls whom inside the module</p>
+        <p id="mmSub" style="font-size:0.75rem;opacity:0.7;">Who calls whom inside the class</p>
       </div>
       <button class="modal-close" onclick="closeMethodModal()">✕</button>
     </div>

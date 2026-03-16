@@ -85,7 +85,7 @@ export function parse(code, fn) {
     let m; while((m=re.exec(clean))!==null) {
       const name=m[2], par=m[3]?m[3].split(',').map(s=>s.trim()):[];
       const idxs=pyBodyIdx(clean, m.index + m[0].length); const bC=clean.slice(idxs.st,idxs.en), bO=code.slice(idxs.st,idxs.en);
-      res.push({ name, par, file:fn, type:'class', fields:pyF(bC,bO), methods:pyM(bC,bO,name), comment: getCommentBefore(code, m.index), rawBody:bO });
+      res.push({ name, par, file:fn, path:fn, type:'class', fields:pyF(bC,bO), methods:pyM(bC,bO,name), comment: getCommentBefore(code, m.index), rawBody:bO });
     }
   } else if (isTsJs) {
     let classesInFile = 0;
@@ -94,16 +94,17 @@ export function parse(code, fn) {
       classesInFile++;
       const name=m[2], par=[]; if(m[3]) par.push(m[3].trim()); if(m[4]) par.push(...m[4].split(',').map(s=>s.trim()));
       const idxs=xbodyIdx(clean, m.index+m[0].length-1); const bC=clean.slice(idxs.st,idxs.en), bO=code.slice(idxs.st,idxs.en);
-      res.push({ name, par, file:fn, type:m[1]?'abstract':'class', fields:tsF(bC,bO), methods:tsM(bC,bO,name), comment: getCommentBefore(code, m.index), rawBody:bO });
+      res.push({ name, par, file:fn, path:fn, type:m[1]?'abstract':'class', fields:tsF(bC,bO), methods:tsM(bC,bO,name), comment: getCommentBefore(code, m.index), rawBody:bO });
     }
     const intRe = /(?:^|\n)\s*(?:export\s+)?interface\s+(\w+)(?:\s+extends\s+([\w.\s,]+))?\s*\{/g;
     while((m=intRe.exec(clean))!==null) {
       classesInFile++;
       const name=m[1], par=m[2]?m[2].split(',').map(s=>s.trim()):[];
       const idxs=xbodyIdx(clean, m.index+m[0].length-1); const bC=clean.slice(idxs.st,idxs.en), bO=code.slice(idxs.st,idxs.en);
-      res.push({ name, par, file:fn, type:'interface', fields:tsF(bC,bO), methods:tsM(bC,bO,name), comment: getCommentBefore(code, m.index), rawBody:bO });
+      res.push({ name, par, file:fn, path:fn, type:'interface', fields:tsF(bC,bO), methods:tsM(bC,bO,name), comment: getCommentBefore(code, m.index), rawBody:bO });
     }
 
+    // --- פיצ'ר חדש: טיפול בקבצים ללא מחלקות (הפיכת הקובץ למודול) ---
     if (classesInFile === 0) {
         const mtds = tsModM(clean, code);
         const flds = tsModF(clean, code);
@@ -112,7 +113,7 @@ export function parse(code, fn) {
             const modName = baseName.charAt(0).toUpperCase() + baseName.slice(1) + 'Module';
             res.push({
                 name: modName, par: [], file: fn, type: 'class',
-                fields: flds, methods: mtds, comment: 'Module (file containing functions without classes)', rawBody: code
+                fields: flds, methods: mtds, comment: 'מודול (קובץ המכיל פונקציות ללא מחלקות)', rawBody: code
             });
         }
     }
@@ -152,7 +153,7 @@ export function parse(code, fn) {
   return res;
 }
 
-// --- JS/TS Modules ---
+// --- JS/TS Modules (פונקציות במקום מחלקות) ---
 function tsModF(bC, bO) {
     const re = /(?:^|\n)\s*(?:export\s+)?(?:const|let|var)\s+(\w+)(?:\s*:\s*([^=;]+))?\s*(?:=.*?)?;/g;
     const r = []; let m;
@@ -165,6 +166,7 @@ function tsModF(bC, bO) {
 
 function tsModM(bC, bO) {
     const r = []; let m;
+    // תפיסת function רגיל
     const reFn = /(?:^|\n)\s*(?:export\s+)?(?:async\s+)?function\s+(\w+)\s*\(([^)]*)\)(?:\s*:\s*([^{]+))?\s*\{/g;
     while((m = reFn.exec(bC)) !== null && r.length < 30) {
         if(!isAtRoot(bC, m.index)) continue;
@@ -172,6 +174,7 @@ function tsModM(bC, bO) {
         const idx = bC.indexOf('{', m.index);
         r.push({ v: '+', ret: m[3]?m[3].trim():'', n, p: sp(m[2].trim()), ctor: false, body: idx!==-1?xbody(bO,idx):'', comment: getCommentBefore(bO, m.index) });
     }
+    // תפיסת פונקציות חץ (const myFunc = () => {})
     const reArr = /(?:^|\n)\s*(?:export\s+)?const\s+(\w+)\s*=\s*(?:async\s+)?\(([^)]*)\)\s*=>\s*\{/g;
     while((m = reArr.exec(bC)) !== null && r.length < 30) {
         if(!isAtRoot(bC, m.index)) continue;
@@ -302,34 +305,38 @@ export function buildRels(classes){
   const r=[],ns=new Set(classes.map(c=>c.name));
   classes.forEach(cls=>{
     cls.par.forEach(p=>{
-      if(ns.has(p)){const tgt=classes.find(c=>c.name===p);r.push({from:cls.name,to:p,kind:tgt?.type==='interface'?'implements':'extends',label:tgt?.type==='interface'?'Implements':'Extends',fld:null,mth:null});}
+      if(ns.has(p)){const tgt=classes.find(c=>c.name===p);r.push({from:cls.name,to:p,kind:tgt?.type==='interface'?'implements':'extends',label:tgt?.type==='interface'?'מממש':'יורש מ',fld:null,mth:null});}
     });
     cls.fields.forEach(f=>{
       const tn=f.t.replace(/[<>\[\]]/g,' ').split(/\s+/).find(t=>ns.has(t));
       if(tn&&tn!==cls.name&&!r.find(x=>x.from===cls.name&&x.to===tn&&x.kind==='has'))
-        r.push({from:cls.name,to:tn,kind:'has',label:`Has: ${f.n}`,fld:f,mth:null});
+        r.push({from:cls.name,to:tn,kind:'has',label:`מחזיק: ${f.n}`,fld:f,mth:null});
     });
     cls.methods.forEach(m=>{
       [m.ret,...m.p.split(',')].forEach(t=>{
         const tn=(t||'').replace(/[<>\[\]]/g,' ').split(/\s+/).find(n=>ns.has(n));
         if(tn&&tn!==cls.name&&!r.find(x=>x.from===cls.name&&x.to===tn&&x.kind==='uses'))
-          r.push({from:cls.name,to:tn,kind:'uses',label:`Uses ${tn}`,fld:null,mth:m});
+          r.push({from:cls.name,to:tn,kind:'uses',label:`משתמש ב‑${tn}`,fld:null,mth:m});
       });
       if (m.body) {
         ns.forEach(tn => {
           if (tn !== cls.name) {
+            // בדיקה רגילה - האם שם המחלקה מופיע בגוף הפונקציה (עבור Java/C# וכו')
             const regex = new RegExp(`\\b${tn}\\b`);
             if (regex.test(m.body) && !r.find(x=>x.from===cls.name&&x.to===tn&&x.kind==='uses')) {
-                  r.push({from:cls.name,to:tn,kind:'uses',label:`Uses ${tn} (in method body)`,fld:null,mth:m});
+                  r.push({from:cls.name,to:tn,kind:'uses',label:`משתמש ב‑${tn} (בגוף הפונקציה)`,fld:null,mth:m});
             }
+            
+            // התיקון שלנו: אם זו מחלקת-מודול של JS/TS, נבדוק אם קראו לפונקציות שלה!
             if (tn.endsWith('Module')) {
                const tgt = classes.find(c => c.name === tn);
                if (tgt) {
                    tgt.methods.forEach(tm => {
+                       // נוודא ששם הפונקציה לא קצר מדי כדי למנוע זיהוי שגוי
                        if (tm.n.length > 2) {
-                           const callRe = new RegExp(`\\b${tm.n}\\s*\\(`);
+                           const callRe = new RegExp(`\\b${tm.n}\\s*\\(`); // מחפש שם פונקציה עם סוגריים, למשל "parse("
                            if (callRe.test(m.body) && !r.find(x=>x.from===cls.name&&x.to===tn&&x.kind==='uses')) {
-                               r.push({from:cls.name,to:tn,kind:'uses',label:`Calls ${tm.n}()`,fld:null,mth:m});
+                               r.push({from:cls.name,to:tn,kind:'uses',label:`קורא ל- ${tm.n}()`,fld:null,mth:m});
                            }
                        }
                    });
@@ -342,7 +349,6 @@ export function buildRels(classes){
   });
   return r;
 }
-
 export function buildInternalMethodRels(classes){
    classes.forEach(cls=>{
       cls.internalCalls = [];
@@ -354,4 +360,62 @@ export function buildInternalMethodRels(classes){
          });
       });
    });
+}
+// ====== יש להחליף את הפונקציה assignLayer בקובץ parser.js ======
+
+export function assignLayer(cls, archType = 'mvvm') {
+    const name = (cls.name || '').toLowerCase();
+    const path = (cls.file || '').toLowerCase();
+    let content = name + ' ' + path;
+    
+    // אוספים את כל הטקסט של המחלקה לתוך מחרוזת אחת גדולה לחיפוש
+    cls.methods.forEach(m => { content += ' ' + (m.n||'').toLowerCase() + ' ' + (m.body||'').toLowerCase(); });
+    cls.fields.forEach(f => { content += ' ' + (f.n||'').toLowerCase() + ' ' + (f.t||'').toLowerCase(); });
+    cls.par.forEach(p => { content += ' ' + (p||'').toLowerCase(); });
+
+    // מילונים לכל קומה
+    const uiWords = ['view', 'component', 'widget', 'activity', 'fragment', 'render', 'html', 'css', 'style', 'click', 'dom', 'react', 'screen', 'page', 'ui', 'button', 'layout'];
+    const logicWords = ['service', 'manager', 'controller', 'usecase', 'handler', 'provider', 'util', 'helper', 'process', 'calc', 'logic', 'business'];
+    const dataWords = ['repository', 'repo', 'database', 'db', 'sql', 'dao', 'api', 'network', 'fetch', 'axios', 'query', 'http', 'storage', 'json', 'firebase', 'mongo'];
+    const modelWords = ['model', 'entity', 'dto', 'type', 'interface', 'data class', 'schema', 'state'];
+
+    let scores = { 3: 0, 2: 0, 1: 0, 0: 0 }; // 3: UI, 2: Logic, 1: Data, 0: Model
+
+    // פונקציית עזר לספירת הופעות של מילים
+    const countMatches = (words) => words.reduce((sum, word) => {
+        const regex = new RegExp('\\b' + word + '\\b', 'g');
+        const matches = content.match(regex);
+        return sum + (matches ? matches.length : 0);
+    }, 0);
+
+    // ניקוד מתוך קריאת התוכן (נקודה על כל הופעה של מילה)
+    scores[3] += countMatches(uiWords);
+    scores[2] += countMatches(logicWords);
+    scores[1] += countMatches(dataWords);
+    scores[0] += countMatches(modelWords);
+
+    // בונוסים משמעותיים (5 נקודות) אם המילה מופיעה במפורש בשם המחלקה או בקובץ!
+    uiWords.forEach(w => { if(name.includes(w) || path.includes(w)) scores[3] += 5; });
+    logicWords.forEach(w => { if(name.includes(w) || path.includes(w)) scores[2] += 5; });
+    dataWords.forEach(w => { if(name.includes(w) || path.includes(w)) scores[1] += 5; });
+    modelWords.forEach(w => { if(name.includes(w) || path.includes(w)) scores[0] += 5; });
+
+    // היוריסטיקה חכמה: אם למחלקה אין פונקציות ויש בה רק שדות - היא כנראה מודל נתונים טיפש (DTO/Model)
+    if (cls.methods.length === 0 && cls.fields.length > 0) scores[0] += 10;
+    
+    // היוריסטיקה חכמה 2: אם זו מחלקה שיורשת מ-React.Component או Activity
+    if (cls.par.some(p => p.includes('Component') || p.includes('View') || p.includes('Activity'))) scores[3] += 15;
+
+    // מציאת הקומה עם הניקוד הגבוה ביותר
+    let maxScore = -1;
+    let assignedFloor = 2; // ברירת מחדל: לוגיקה (אם לא נמצאו רמזים בכלל)
+    
+    for (let floor in scores) {
+        if (scores[floor] > maxScore && scores[floor] > 0) {
+            maxScore = scores[floor];
+            assignedFloor = parseInt(floor);
+        }
+    }
+
+    return assignedFloor;
 }
